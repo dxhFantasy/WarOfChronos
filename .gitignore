@@ -12,3 +12,8 @@ dist/
 patch.diff
 *.diff
 __pycache__/
+
+# local tool output
+balance_report.json
+bot_train.log
+bot_train.err

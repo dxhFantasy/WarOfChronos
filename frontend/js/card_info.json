@@ -1,27 +1,27 @@
 [
     {
         "name": "ZTZ99A主战坦克",
-        "attack": 6,
-        "defense": 7,
         "cost": 7,
-        "actionCost": 2,
         "type": "unit",
-        "effect": ""
+        "effect": "守护,预备",
+        "attack": 6,
+        "defense": 6,
+        "actionCost": 2
     },
     {
         "name": "2S38\"偏流\"",
+        "cost": 3,
+        "type": "unit",
+        "effect": "闪击",
         "attack": 4,
         "defense": 2,
-        "cost": 3,
-        "actionCost": 1,
-        "type": "unit",
-        "effect": ""
+        "actionCost": 1
     },
     {
         "name": "破釜沉舟",
         "cost": 7,
         "type": "command",
-        "effect": "使所有友方单位获得 +4-1 , 对友方总部造成 7 点伤害"
+        "effect": "使所有友方单位获得 +4-1，本回合结束时复原；对友方总部造成 7 点伤害"
     },
     {
         "name": "全频带阻塞干扰",
@@ -33,16 +33,16 @@
         "name": "死线扩散",
         "cost": 7,
         "type": "command",
-        "effect": "使所有敌方单位攻击力为 0 ,友方失去2个行动点槽"
+        "effect": "使所有敌方单位攻击力变为 0；友方失去 2 个行动点槽"
     },
     {
         "name": "强-5 强击机",
-        "attack": 5,
-        "defense": 4,
         "cost": 6,
-        "actionCost": 2,
         "type": "unit",
-        "effect": ""
+        "effect": "闪击。亡计：对敌方总部造成 3 点伤害",
+        "attack": 4,
+        "defense": 4,
+        "actionCost": 2
     },
     {
         "name": "陈庆之北伐",
@@ -52,27 +52,27 @@
     },
     {
         "name": "BMPT-\"终结者\"",
+        "cost": 7,
+        "type": "unit",
+        "effect": "闪击",
         "attack": 7,
         "defense": 5,
-        "cost": 7,
-        "actionCost": 1,
-        "type": "unit",
-        "effect": ""
+        "actionCost": 1
     },
     {
         "name": "白袍军",
+        "cost": 3,
+        "type": "unit",
+        "effect": "闪击",
         "attack": 5,
         "defense": 4,
-        "cost": 3,
-        "actionCost": 0,
-        "type": "unit",
-        "effect": ""
+        "actionCost": 0
     },
     {
         "name": "王莽",
         "cost": 4,
         "type": "command",
-        "effect": "穿梭,抽 2 张牌"
+        "effect": "穿梭，抽 2 张牌"
     },
     {
         "name": "改革开放",
@@ -82,30 +82,30 @@
     },
     {
         "name": "德械师",
+        "cost": 5,
+        "type": "unit",
+        "effect": "本单位受到的伤害至多为 1",
         "attack": 6,
         "defense": 3,
-        "cost": 5,
-        "actionCost": 1,
-        "type": "unit",
-        "effect": "本单位受到的伤害至多为 1"
+        "actionCost": 1
     },
     {
         "name": "T-34 85D/5T",
+        "cost": 5,
+        "type": "unit",
+        "effect": "",
         "attack": 5,
         "defense": 6,
-        "cost": 5,
-        "actionCost": 2,
-        "type": "unit",
-        "effect": ""
+        "actionCost": 2
     },
     {
         "name": "T-72",
+        "cost": 5,
+        "type": "unit",
+        "effect": "闪击",
         "attack": 5,
         "defense": 5,
-        "cost": 5,
-        "actionCost": 1,
-        "type": "unit",
-        "effect": "闪击"
+        "actionCost": 1
     },
     {
         "name": "军备竞赛",
@@ -123,7 +123,7 @@
         "name": "市场经济",
         "cost": 3,
         "type": "command",
-        "effect": "抽 4 张牌, 将 1 张\"经济危机\"洗入卡组"
+        "effect": "抽 4 张牌，将 1 张\"经济危机\"洗入卡组"
     },
     {
         "name": "四维碎块",
@@ -139,12 +139,12 @@
     },
     {
         "name": "\"星环\"号",
-        "attack": 1,
-        "defense": 2,
-        "actionCost": 1,
         "cost": 2,
         "type": "unit",
-        "effect": "闪击，穿梭"
+        "effect": "闪击，穿梭",
+        "attack": 1,
+        "defense": 2,
+        "actionCost": 1
     },
     {
         "name": "篡改大航海",
@@ -172,30 +172,30 @@
     },
     {
         "name": "线列步兵",
+        "cost": 2,
+        "type": "unit",
+        "effect": "部署：抽 1 张牌",
         "attack": 2,
         "defense": 2,
-        "cost": 2,
-        "actionCost": 1,
-        "type": "unit",
-        "effect": "部署：抽 1 张牌"
+        "actionCost": 1
     },
     {
         "name": "现代步兵",
+        "cost": 3,
+        "type": "unit",
+        "effect": "守护。亡计：抽 1 张牌",
         "attack": 2,
         "defense": 6,
-        "cost": 3,
-        "actionCost": 2,
-        "type": "unit",
-        "effect": "守护。亡计：抽 1 张牌"
+        "actionCost": 2
     },
     {
         "name": "天罚2500",
+        "cost": 4,
+        "type": "unit",
+        "effect": "本单位受到的伤害至多为 2",
         "attack": 5,
         "defense": 5,
-        "cost": 4,
-        "actionCost": 2,
-        "type": "unit",
-        "effect": "本单位受到的伤害至多为 2"
+        "actionCost": 2
     },
     {
         "name": "精确打击",
@@ -205,76 +205,76 @@
     },
     {
         "name": "志愿军第38军\"万岁军\"",
+        "cost": 4,
+        "type": "unit",
+        "effect": "别名“万岁军”。\n部署：所有友方步兵获得 +1+1",
         "attack": 5,
         "defense": 4,
-        "cost": 4,
-        "actionCost": 1,
-        "type": "unit",
-        "effect": "别名“万岁军”。\n部署：所有友方步兵获得 +1+1"
+        "actionCost": 1
     },
     {
         "name": "第101空降师",
+        "cost": 4,
+        "type": "unit",
+        "effect": "闪击。部署：抽 1 张牌",
         "attack": 4,
         "defense": 4,
-        "cost": 4,
-        "actionCost": 1,
-        "type": "unit",
-        "effect": "闪击。部署：抽 1 张牌"
+        "actionCost": 1
     },
     {
         "name": "近卫第13步兵师",
+        "cost": 6,
+        "type": "unit",
+        "effect": "守护。本单位受到的伤害至多为 1",
         "attack": 2,
         "defense": 7,
-        "cost": 5,
-        "actionCost": 1,
-        "type": "unit",
-        "effect": "守护。本单位受到的伤害至多为 1"
+        "actionCost": 1
     },
     {
         "name": "第75游骑兵团",
+        "cost": 3,
+        "type": "unit",
+        "effect": "Rangers lead the way! \n灵活 1",
         "attack": 3,
         "defense": 4,
-        "cost": 3,
-        "actionCost": 1,
-        "type": "unit",
-        "effect": "Rangers lead the way!\n灵活 1"
+        "actionCost": 1
     },
     {
         "name": "第22特别空勤团",
+        "cost": 3,
+        "type": "unit",
+        "effect": "Who Dares Wins.\n闪击。部署：使一个随机敌方单位获得 -2 攻击力",
         "attack": 3,
         "defense": 3,
-        "cost": 3,
-        "actionCost": 1,
-        "type": "unit",
-        "effect": "Who Dares Wins.\n闪击。部署：使一个随机敌方单位攻击力 -2"
+        "actionCost": 1
     },
     {
         "name": "雪豹突击队",
+        "cost": 4,
+        "type": "unit",
+        "effect": "守护。部署：所有敌方单位攻击力 -1",
         "attack": 2,
         "defense": 4,
-        "cost": 4,
-        "actionCost": 1,
-        "type": "unit",
-        "effect": "守护。部署：所有敌方单位攻击力 -1"
+        "actionCost": 1
     },
     {
         "name": "第82空降师·外骨骼营",
+        "cost": 5,
+        "type": "unit",
+        "effect": "预备。部署：抽 1 张牌",
         "attack": 5,
         "defense": 6,
-        "cost": 5,
-        "actionCost": 2,
-        "type": "unit",
-        "effect": "预备。部署：抽 1 张牌"
+        "actionCost": 2
     },
     {
         "name": "敦刻尔克大撤退",
         "cost": 2,
         "type": "command",
-        "effect": "抽 2 张牌；我方总部受到 2 点伤害"
+        "effect": "抽 2 张牌。友方总部受到 2 点伤害"
     },
     {
         "name": "沙漠风暴",
-        "cost": 5,
+        "cost": 4,
         "type": "command",
         "effect": "对所有敌方单位造成 2 点伤害"
     },
@@ -286,16 +286,16 @@
     },
     {
         "name": "志愿军第15军",
+        "cost": 4,
+        "type": "unit",
+        "effect": "上甘岭的坑道部队。守护。部署：所有友方步兵获得 +0+1",
         "attack": 4,
         "defense": 6,
-        "cost": 4,
-        "actionCost": 1,
-        "type": "unit",
-        "effect": "上甘岭的坑道部队。守护。部署：所有友方步兵获得 +0+1"
+        "actionCost": 1
     },
     {
         "name": "上甘岭战役",
-        "cost": 4,
+        "cost": 3,
         "type": "command",
         "effect": "所有友方步兵获得 +1+1，抽 1 张牌"
     },
@@ -325,57 +325,57 @@
     },
     {
         "name": "轨道空降第501团",
+        "cost": 3,
+        "type": "unit",
+        "effect": "预备。部署：抽 1 张牌",
         "attack": 4,
         "defense": 4,
-        "cost": 3,
-        "actionCost": 1,
-        "type": "unit",
-        "effect": "预备。部署：抽 1 张牌"
+        "actionCost": 1
     },
     {
         "name": "第15机动步兵营",
+        "cost": 4,
+        "type": "unit",
+        "effect": "守护",
         "attack": 3,
         "defense": 7,
-        "cost": 4,
-        "actionCost": 1,
-        "type": "unit",
-        "effect": "守护"
+        "actionCost": 1
     },
     {
         "name": "第120穿梭特遣队",
+        "cost": 3,
+        "type": "unit",
+        "effect": "穿梭。部署：抽 1 张牌",
         "attack": 3,
         "defense": 3,
-        "cost": 2,
-        "actionCost": 1,
-        "type": "unit",
-        "effect": "穿梭。部署：抽 1 张牌"
+        "actionCost": 1
     },
     {
         "name": "强相互作用力装甲",
+        "cost": 6,
+        "type": "unit",
+        "effect": "本单位受到的伤害至多为 2",
         "attack": 6,
         "defense": 3,
-        "cost": 6,
-        "actionCost": 2,
-        "type": "unit",
-        "effect": "本单位受到的伤害至多为 2"
+        "actionCost": 2
     },
     {
         "name": "第9轨道突击营",
+        "cost": 5,
+        "type": "unit",
+        "effect": "闪击",
         "attack": 6,
         "defense": 5,
-        "cost": 5,
-        "actionCost": 1,
-        "type": "unit",
-        "effect": "闪击"
+        "actionCost": 1
     },
     {
         "name": "曲率侦察舰",
+        "cost": 4,
+        "type": "unit",
+        "effect": "闪击",
         "attack": 4,
         "defense": 4,
-        "cost": 4,
-        "actionCost": 1,
-        "type": "unit",
-        "effect": "闪击"
+        "actionCost": 1
     },
     {
         "name": "技术泄露",
@@ -417,10 +417,10 @@
         "name": "IS-3",
         "cost": 7,
         "type": "unit",
+        "effect": "穿梭",
         "attack": 7,
         "defense": 7,
-        "actionCost": 3,
-        "effect": "穿梭"
+        "actionCost": 3
     },
     {
         "name": "647号宇宙",
@@ -430,9 +430,9 @@
     },
     {
         "name": "古筝行动",
-        "cost": 6,
+        "cost": 4,
         "type": "command",
-        "effect": "使所有敌方单位防御力为 1"
+        "effect": "使所有敌方单位防御力变为 1"
     },
     {
         "name": "战时动员",
@@ -450,41 +450,41 @@
         "name": "第92机械化旅",
         "cost": 4,
         "type": "unit",
+        "effect": "部署：所有友方坦克获得 +1+2",
         "attack": 4,
         "defense": 4,
-        "actionCost": 1,
-        "effect": "部署：所有友方坦克获得 +1+2"
+        "actionCost": 1
     },
     {
         "name": "豹2A4",
         "cost": 5,
         "type": "unit",
+        "effect": "",
         "attack": 6,
-        "defense": 6,
-        "actionCost": 1,
-        "effect": ""
+        "defense": 5,
+        "actionCost": 1
     },
     {
         "name": "自杀无人机",
         "cost": 3,
         "type": "unit",
+        "effect": "闪击。攻击敌方总部时伤害 -3",
         "attack": 7,
         "defense": 1,
-        "actionCost": 2,
-        "effect": "闪击。攻击敌方总部时伤害 -3"
+        "actionCost": 2
     },
     {
         "name": "预备役部队",
         "cost": 1,
         "type": "unit",
+        "effect": "闪击。友方回合开始时获得 +1+1",
         "attack": 1,
         "defense": 1,
-        "actionCost": 0,
-        "effect": "闪击。友方回合开始时获得 +1+1"
+        "actionCost": 1
     },
     {
         "name": "征兵动员",
-        "cost": 2,
+        "cost": 3,
         "type": "command",
         "effect": "将 2 张\"预备役部队\"加入手牌"
     },
@@ -492,22 +492,22 @@
         "name": "滚木突击队",
         "cost": 3,
         "type": "unit",
+        "effect": "闪击。亡计：将 2 张\"滚木\"洗入敌方卡组",
         "attack": 2,
         "defense": 2,
-        "actionCost": 1,
-        "effect": "闪击。亡计：将 2 张\"滚木\"洗入敌方卡组"
+        "actionCost": 1
     },
     {
         "name": "滚木",
         "cost": 4,
         "type": "command",
-        "effect": "滚木效果"
+        "effect": ""
     },
     {
         "name": "圣诞停火",
         "cost": 10,
         "type": "command",
-        "effect": "使所有单位的攻击力为 0。双方抽 10 张牌，双方总部获得 +15 防御力"
+        "effect": "将所有单位的攻击力变为 0。双方各抽 10 张牌，双方总部恢复 15 点生命"
     },
     {
         "name": "凛冬将至",
@@ -519,10 +519,10 @@
         "name": "邓艾部队",
         "cost": 2,
         "type": "unit",
+        "effect": "",
         "attack": 3,
         "defense": 3,
-        "actionCost": 1,
-        "effect": ""
+        "actionCost": 1
     },
     {
         "name": "陆逊",
@@ -534,19 +534,19 @@
         "name": "虎式坦克H1型",
         "cost": 6,
         "type": "unit",
+        "effect": "",
         "attack": 8,
         "defense": 8,
-        "actionCost": 3,
-        "effect": ""
+        "actionCost": 3
     },
     {
         "name": "第1装甲集团军群",
         "cost": 12,
         "type": "unit",
+        "effect": "友方回合开始时，将 1 张\"虎式坦克H1型\"加入手牌",
         "attack": 9,
-        "defense": 8,
-        "actionCost": 3,
-        "effect": "友方回合开始时，将 1 张\"虎式坦克H1型\"加入手牌"
+        "defense": 10,
+        "actionCost": 3
     },
     {
         "name": "闪电战",

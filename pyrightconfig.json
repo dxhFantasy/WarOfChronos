@@ -1,0 +1,13 @@
+{
+  "typeCheckingMode": "strict",
+  "pythonVersion": "3.14",
+  "include": [
+    "."
+  ],
+  "exclude": [
+    "build",
+    "dist",
+    "**/__pycache__",
+    ".vscode"
+  ]
+}

@@ -1,5 +1,6 @@
 from pathlib import Path
 import json
+import os
 import sys
 
 
@@ -21,4 +22,10 @@ with _CONFIG_PATH.open("r", encoding="utf-8-sig") as _const_file:
     _config: dict[str, object] = json.load(_const_file)
 
 
-DEBUG: bool = bool(_config.get("debug", _config.get("DEBUG", False)))
+_debug = bool(_config.get("debug", _config.get("DEBUG", False)))
+
+# 允许命令/脚本临时覆盖（例如人机训练默认关闭 DEBUG，使用正式规则）。
+_envDebug = os.environ.get("WOC_DEBUG")
+if _envDebug is not None:
+    _debug = _envDebug.strip().lower() in ("1", "true", "yes", "on")
+DEBUG: bool = _debug

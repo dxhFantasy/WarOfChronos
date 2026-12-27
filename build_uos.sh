@@ -52,12 +52,14 @@ python -m PyInstaller \
     --add-data "$ROOT/frontend:frontend" \
     --add-data "$ROOT/assets:assets" \
     --add-data "$ROOT/game/Constants.json:game" \
+    --add-data "$ROOT/server/bot_params.json:server" \
     --collect-all uvicorn \
     --collect-all websockets \
     "$ROOT/run_game.py"
 
-echo "[4/4] Copying external Constants.json..."
-cp "$ROOT/game/Constants.json" "$ROOT/$OUT/Constants.json"
+echo "[4/4] Writing external Constants.json (DEBUG off for release) and copying bot params..."
+printf '{\n  "debug": false\n}\n' > "$ROOT/$OUT/Constants.json"
+cp "$ROOT/server/bot_params.json" "$ROOT/$OUT/bot_params.json"
 chmod +x "$ROOT/$OUT/WarOfChronos"
 
 echo
