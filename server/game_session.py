@@ -20,11 +20,15 @@ from game.game import (
     DB,
 )
 from enum import Enum
-from typing import TYPE_CHECKING, Callable, Any, Literal
+from typing import Callable, Any, Literal, Protocol
 from typing import Coroutine
 import asyncio
-if TYPE_CHECKING:
-    from .room import Player as PlayerConnection
+
+
+class PlayerConnection(Protocol):
+    async def send(self, data: dict[str, Any]) -> None: ...
+
+
 class SessionState(Enum):
     PLAYING = "playing"
     FINISHED = "finished"
@@ -34,7 +38,9 @@ class GameSession:
         conn_a: PlayerConnection,
         conn_b: PlayerConnection,
         broadcaster: Callable[[dict[str, Any]], Coroutine[Any, Any, None]],
-        bot_side: Literal["A", "B"] | None = None
+        bot_side: Literal["A", "B"] | None = None,
+        on_game_over: Callable[[], None] | None = None,
+        headless: bool = False,
     ) -> None:
         self.connections: dict[Literal["A", "B"], PlayerConnection] = {
             "A": conn_a,
@@ -46,6 +52,8 @@ class GameSession:
         self.bot_side: Literal["A", "B"] | None = bot_side
         self.bot_task: asyncio.Task[None] | None = None
         self.game_over_payloads: dict[Literal["A", "B"], dict[str, Any]] = {}
+        self.on_game_over = on_game_over
+        self.headless = headless
 
     async def send_error(self, player_side: Literal["A", "B"], message: str) -> None:
         await self.connections[player_side].send({
@@ -88,7 +96,7 @@ class GameSession:
             self,
             player_side: Literal["A", "B"] | None,
             data: dict[str, Any]
-    ) -> None:
+    ) -> bool | None:
         if not player_side: return
         state = self.game.GetState()
         if self.status != SessionState.PLAYING:
@@ -103,12 +111,8 @@ class GameSession:
         timeline: int | None = None
         if op_type == "surrender":
             winner: Literal["A", "B"] = "B" if player_side == "A" else "A"
-            await self.broadcast_game_over(winner, reason="surrender")
-            return
-        if player_side == "A" and self.game.totalTurn % 2 == 0:
-            await self.send_error(player_side, "当前不是你的回合")
-            return
-        if player_side == "B" and self.game.totalTurn % 2 == 1:
+            return await self.broadcast_game_over(winner, reason="surrender")
+        if not self.game.IsTurn(player_side):
             await self.send_error(player_side, "当前不是你的回合")
             return
         if op_type == "deploy_unit":
@@ -160,7 +164,7 @@ class GameSession:
             await self.broadcast_state()
             await self.broadcast_game_over()
             self.schedule_bot_turn()
-            return
+            return True
         elif op_type == "use_card":
             raw_card_index = data.get("card_index", None)
             if raw_card_index is None:
@@ -246,7 +250,7 @@ class GameSession:
         else:
             await self.send_error(player_side, "未知的操作类型")
             return
-        result = self.game.ProcessRecord(entry)
+        result = self.game.ProcessRecord(entry, lightweight=self.headless)
         if result.state == "ok":
             if op_type == "attack_unit" \
                     and entry.actorId is not None and entry.target is not None:
@@ -268,11 +272,13 @@ class GameSession:
                 })
             await self.broadcast_state()
             await self.broadcast_game_over()
+            return True
         else:
             await self.connections[player_side].send({
                 "type": "error",
                 "message": result.msg
             })
+            return False
     def handle_handcards(self, handcards: list[HandCard]) -> list[dict[str, Any]]:
         l: list[dict[str, Any]] = []
         for hc in handcards:
@@ -386,6 +392,9 @@ class GameSession:
         state_dict["type"] = "update_state"
         return state_dict
     async def broadcast_state(self) -> None:
+        if self.headless:
+            # 无头对局（人机训练）不需要序列化状态；ProcessRecord 内部已经走过 Check。
+            return
         state = self.game.GetState()
         deaths = self.game.TakeDeathSnapshots()
         if deaths:
@@ -412,10 +421,26 @@ class GameSession:
             await self.connections[side].send(payload)
     async def broadcast_message(self, message: dict[str, Any]) -> None:
         await self.broadcaster(message)
+    def _cancel_bot_task(self) -> None:
+        task = self.bot_task
+        self.bot_task = None
+        if task is None or task.done():
+            return
+        try:
+            current = asyncio.current_task()
+        except RuntimeError:
+            current = None
+        if task is not current:
+            task.cancel()
+
+    def close(self) -> None:
+        """房间关闭时取消仍在等待的 AI 回合。"""
+        self._cancel_bot_task()
+
     async def broadcast_game_over(
         self,
         winner: Literal["A", "B", "draw"] | None = None,
-        reason: Literal["hq", "surrender"] = "hq"
+        reason: Literal["hq", "surrender", "disconnect"] = "hq"
     ) -> bool:
         if winner is None:
             winner = self.game.GetWinner()
@@ -424,6 +449,7 @@ class GameSession:
         if self.status == SessionState.FINISHED:
             return True
         self.status = SessionState.FINISHED
+        self._cancel_bot_task()
         sides: tuple[Literal["A", "B"], Literal["A", "B"]] = ("A", "B")
         for side in sides:
             if winner == "draw":
@@ -440,6 +466,11 @@ class GameSession:
                     message = "对方投降"
                 elif result == "lose":
                     message = "我方投降"
+            elif reason == "disconnect":
+                if result == "win":
+                    message = "对方掉线，已判定胜利"
+                elif result == "lose":
+                    message = "掉线超时，已判定失败"
             payload: dict[str, Any] = {
                 "type": "game_over",
                 "winner": winner,
@@ -449,6 +480,11 @@ class GameSession:
             }
             self.game_over_payloads[side] = payload
             await self.connections[side].send(payload)
+        if self.on_game_over is not None:
+            try:
+                self.on_game_over()
+            except Exception as err:
+                print(f"game over callback error: {err}")
         return True
     async def broadcast_turn(self) -> None:
         await self.connections["A"].send(
@@ -466,7 +502,8 @@ class GameSession:
             }
         )
     async def start_game(self) -> None:
-        print("Game session started.")
+        if not self.headless:
+            print("Game session started.")
         self.game.totalTurn = 1
         await self.broadcast_turn()
         self.game.InitDraw()
@@ -492,6 +529,12 @@ class GameSession:
             await SimpleBot(self, bot_side).play_turn()
         except Exception as err:
             print(f"BOT ERROR: {err}")
+            # 尽量结束这个 AI 回合，避免人类玩家被卡在“对方行动”里。
+            try:
+                if self.status == SessionState.PLAYING and self.game.IsTurn(bot_side):
+                    await self.handle_action(bot_side, {"op_type": "end_turn"})
+            except Exception as end_err:
+                print(f"BOT RECOVERY ERROR: {end_err}")
         finally:
             self.bot_task = None
     

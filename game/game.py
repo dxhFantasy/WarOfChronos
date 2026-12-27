@@ -142,8 +142,10 @@ class Game(GamePort):
     self.playerA : Player = Player(0,0,[],[],30,'A')
     self.playerB : Player = Player(0,0,[],[],30,'B')
 
-    self.playerA.deck = cardIds[0:len(cardIds)//2-1]
-    self.playerB.deck = cardIds[len(cardIds)//2:len(cardIds)-1]
+    # 整副牌池平均分给双方；DEBUG 下牌池本身会翻倍（彩蛋牌/测试用）。
+    half = len(cardIds) // 2
+    self.playerA.deck = cardIds[:half]
+    self.playerB.deck = cardIds[half:]
 
     if DEBUG:
       self.playerA.apSlot = 12
@@ -170,6 +172,7 @@ class Game(GamePort):
 
     self.events : list[bool] = [True,True,True,False]
     self.deathSnapshots: list[dict[str, Any]] = []
+    self.isChecking: bool = False
 
     random.shuffle(self.playerA.deck)
     random.shuffle(self.playerB.deck)
@@ -516,6 +519,9 @@ class Game(GamePort):
           playerT.handCards.append(temp)
         else:
           playerT.hq -= 3
+          self.effectInterp.HandleEvent(
+            GameEvent(EventType.HQ_DAMAGED, subject=HqRef(player),
+                      data={'数值': 3}))
 
   def TimeWarp(self,t : int) -> None:
     if t not in (A,B,C):
@@ -523,9 +529,14 @@ class Game(GamePort):
     self.currentBF = t
 
   def Deploy(self, u : Unit, fl : int, player : Literal['A' , 'B']) -> None:
+    if fl not in (DA, F, DB):
+      raise Exception('部署位置不合法')
     if fl == F and self.FrontlineHasEnemy(
         self.battlefields[self.currentBF].frontlines[F], player):
       raise Exception('前线被敌方占领，请先清空')
+    if len(self.battlefields[self.currentBF].frontlines[fl].targets) \
+        >= self.battlefields[self.currentBF].frontlines[fl].maxTargets:
+      raise Exception('阵线已满')
 
     if not self.events[E2]:  # 第二次世界大战：关闭
       if u.utl == 0:
@@ -606,7 +617,7 @@ class Game(GamePort):
     ...#疑似肺雾函数
     #self.ProcessRecord(...)
   
-  def ProcessRecord(self,entry : LogEntry) -> Result:
+  def ProcessRecord(self,entry : LogEntry, lightweight: bool = False) -> Result:
     eType = entry.actionType
     result : Result
     player = entry.actorPlayer
@@ -805,7 +816,12 @@ class Game(GamePort):
         
 
       
-      result = Result('ok',gameState=self.GetState())
+      if lightweight:
+        # 无头对局只需要推进规则，不生成给前端用的深拷贝状态。
+        self.Check()
+        result = Result('ok')
+      else:
+        result = Result('ok',gameState=self.GetState())
 
     except Exception as err:
       s = str(err)
@@ -816,28 +832,41 @@ class Game(GamePort):
     return result
 
   def Check(self) -> None:
-    for bf_idx, bf in enumerate(self.battlefields):
-      for fl in bf.frontlines:
-        for u in list(fl.targets):
-          if(u.dfns <= 0):
-            self.deathSnapshots.append({
-              "id": u.id,
-              "cardId": u.cardId,
-              "atk": u.atk,
-              "dfns": u.dfns,
-              "actionCost": u.actionCost,
-              "tags": [t.keyword.value for t in u.tags],
-              "owner": u.owner,
-              "fl": u.fl,
-              "timeline": bf_idx,
-            })
-            ref = UnitRef(u.id)
-            self.effectInterp.HandleEvent(
-              GameEvent(EventType.UNIT_DESTROYED, actor=u.owner, subject=ref))
-            self.effectInterp.DetachHost(ref)
-            fl.targets.pop(fl.targets.index(u))
-      bf.unitsNum = sum(len(fl.targets) for fl in bf.frontlines)
-    self.RefreshGuarded()
+    """清理阵亡单位并派发亡计。重复调用是安全的（含亡计中再次造成死亡）。"""
+    if self.isChecking:
+      return
+    self.isChecking = True
+    try:
+      while True:
+        found = False
+        for bfIdx, bf in enumerate(self.battlefields):
+          for fl in bf.frontlines:
+            for u in [x for x in fl.targets if x.dfns <= 0]:
+              found = True
+              self.deathSnapshots.append({
+                "id": u.id,
+                "cardId": u.cardId,
+                "atk": u.atk,
+                "dfns": u.dfns,
+                "actionCost": u.actionCost,
+                "tags": [t.keyword.value for t in u.tags],
+                "owner": u.owner,
+                "fl": u.fl,
+                "timeline": bfIdx,
+              })
+              ref = UnitRef(u.id)
+              # 先从场上移除，避免亡计里再次造成死亡时重复触发同一个亡计
+              if u in fl.targets:
+                fl.targets.remove(u)
+              self.effectInterp.HandleEvent(
+                GameEvent(EventType.UNIT_DESTROYED, actor=u.owner, subject=ref))
+              self.effectInterp.DetachHost(ref)
+          bf.unitsNum = sum(len(line.targets) for line in bf.frontlines)
+        if not found:
+          break
+    finally:
+      self.isChecking = False
+      self.RefreshGuarded()
 
   def TakeDeathSnapshots(self) -> list[dict[str, Any]]:
     snapshots = self.deathSnapshots
@@ -897,6 +926,7 @@ class Game(GamePort):
         self.playerB.actionPoint -= 1
       if not self.events[2] :
         self.playerB.actionPoint += 2
+      self.playerB.actionPoint = max(0, self.playerB.actionPoint)
     else:
       self.DrawCard('A',1)
       self.playerA.apSlot += 1
@@ -905,6 +935,7 @@ class Game(GamePort):
         self.playerA.actionPoint -= 1
       if not self.events[2] :
         self.playerA.actionPoint += 2
+      self.playerA.actionPoint = max(0, self.playerA.actionPoint)
     ...
     
 
@@ -1124,9 +1155,12 @@ class Game(GamePort):
   def AddKredits(self, player: PlayerId, amount: int, ctx: EvalContext) -> None:
     p = self.GetPlayer(player)
     if p is not None:
-      p.actionPoint += amount
+      p.actionPoint = max(0, p.actionPoint + amount)
     self.effectInterp.HandleEvent(
       GameEvent(EventType.KREDIT_GAINED, actor=player, data={'数值': amount}))
+
+  def IsValidCardId(self, value: int) -> bool:
+    return 0 <= value < len(allCards)
 
   def CustomAction(self, op: str, args: Mapping[str, int | str],
                    ctx: EvalContext, target: EntityId | None) -> None:
@@ -1138,26 +1172,31 @@ class Game(GamePort):
       if owner is None:
         return
       if op == OP_AP:
-        owner.actionPoint += value
+        owner.actionPoint = max(0, owner.actionPoint + value)
       elif op == OP_AP_SLOT:
-        owner.apSlot += value
+        owner.apSlot = max(0, owner.apSlot + value)
       elif op == OP_SET_AP:
-        owner.actionPoint = value
+        owner.actionPoint = max(0, value)
       elif op == OP_SET_AP_SLOT:
-        owner.apSlot = value
+        owner.apSlot = max(0, value)
       elif op == OP_ADD_TO_HAND:
-        hc = CardToHand(value)
-        hc.cost = self.HandCost(hc)
-        owner.handCards.append(hc)
+        if self.IsValidCardId(value):
+          hc = CardToHand(value)
+          hc.cost = self.HandCost(hc)
+          owner.handCards.append(hc)
       elif op == OP_TO_TOP:
-        owner.deck.append(value)
+        if self.IsValidCardId(value):
+          owner.deck.append(value)
       elif op == OP_TO_BOTTOM:
-        owner.deck.insert(0, value)
+        if self.IsValidCardId(value):
+          owner.deck.insert(0, value)
       elif op == OP_SHUFFLE:
-        owner.deck.append(value)
-        random.shuffle(owner.deck)
+        if self.IsValidCardId(value):
+          owner.deck.append(value)
+          random.shuffle(owner.deck)
       elif op == OP_CHANGE_EVENT:
-        self.ChangeEvent(value)               # type: ignore[arg-type]
+        if 0 <= value <= E4:
+          self.ChangeEvent(value)               # type: ignore[arg-type]
       return
 
     # ---- 指向总部 ----
@@ -1168,12 +1207,13 @@ class Game(GamePort):
       if op == OP_SET_HEALTH:
         player.hq = value
       elif op == OP_AP:
-        player.actionPoint += value
+        player.actionPoint = max(0, player.actionPoint + value)
       elif op == OP_AP_SLOT:
-        player.apSlot += value
+        player.apSlot = max(0, player.apSlot + value)
       elif op == OP_SHUFFLE:
-        player.deck.append(value)
-        random.shuffle(player.deck)
+        if self.IsValidCardId(value):
+          player.deck.append(value)
+          random.shuffle(player.deck)
       return
 
     # ---- 指向单位 ----

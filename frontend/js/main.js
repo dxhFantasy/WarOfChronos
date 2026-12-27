@@ -163,6 +163,7 @@ $("#return-menu-button").click(() => {
     hideExitRoomUI();
     $("#menu").removeClass("hidden");
     $("#game").addClass("hidden");
+    safeSocketSend(JSON.stringify({ action: "leave_room" }));
 });
 $("#ready-button").click(() => {
     safeSocketSend(
@@ -421,7 +422,7 @@ function renderUnits(units, container, my_side){
                     ${info.name}
                 </div>
                 <div class="unit-image">
-                    <img src="assets/cards/${unit.cardId}.png" onerror="this.onerror=null;this.src='assets/testcard.jpg'">
+                    <img loading="lazy" decoding="async" src="assets/cards/${unit.cardId}.webp" onerror="this.onerror=null;this.src='assets/testcard.jpg'">
                 </div>
                 <div class="unit-stats">
                     <span class="attack">
@@ -617,8 +618,8 @@ function showGameOver(data) {
     $("#hand-overlay").removeClass("active");
     $("#end-turn-button, #surrender-button").prop("disabled", true);
 
-    // 投降立即结算；总部被击毁时先让玩家看到最后2.5秒的战场。
-    if (data.reason === "surrender") {
+    // 投降/掉线判负立即结算；总部被击毁时先让玩家看到最后2.5秒的战场。
+    if (data.reason === "surrender" || data.reason === "disconnect") {
         displayGameOver(data);
         return;
     }
@@ -632,6 +633,7 @@ $("#game-over-return-button").click(() => {
     $("#game").addClass("hidden");
     $("#menu").removeClass("hidden");
     gameState = null;
+    safeSocketSend(JSON.stringify({ action: "leave_room" }));
 });
 
 const jobs = {

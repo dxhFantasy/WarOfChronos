@@ -29,12 +29,14 @@ mkdir "build\win-x64"
 mkdir "dist\win-x64"
 
 echo [3/4] Building...
-python -m PyInstaller --noconfirm --clean --onefile --console --name "WarOfChronos" --distpath "dist\win-x64" --workpath "build\win-x64" --specpath "build\win-x64" --add-data "%ROOT%frontend;frontend" --add-data "%ROOT%assets;assets" --add-data "%ROOT%game\Constants.json;game" --collect-all uvicorn --collect-all websockets "%ROOT%run_game.py"
+python -m PyInstaller --noconfirm --clean --onefile --console --name "WarOfChronos" --distpath "dist\win-x64" --workpath "build\win-x64" --specpath "build\win-x64" --add-data "%ROOT%frontend;frontend" --add-data "%ROOT%assets;assets" --add-data "%ROOT%game\Constants.json;game" --add-data "%ROOT%server\bot_params.json;server" --collect-all uvicorn --collect-all websockets "%ROOT%run_game.py"
 
 if errorlevel 1 goto error
 
-echo [4/4] Copying external Constants.json...
-copy /Y "game\Constants.json" "dist\win-x64\Constants.json" >nul
+echo [4/4] Writing external Constants.json (DEBUG off for release) and copying bot params...
+echo {"debug":false}> "dist\win-x64\Constants.json"
+if errorlevel 1 goto error
+copy /Y "server\bot_params.json" "dist\win-x64\bot_params.json" >nul
 if errorlevel 1 goto error
 
 echo.

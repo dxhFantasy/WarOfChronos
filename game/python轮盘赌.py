@@ -55,4 +55,3 @@ while flag:
     KillWindows()
   finally:
     print("别逗我笑，故意报错也跑不了的")
-    continue

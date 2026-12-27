@@ -1,4 +1,4 @@
-let cardInfo = [];
+﻿let cardInfo = [];
 const CARD_TIMELINE_LABELS = ["A", "B", "C"];
 const CARD_TIMELINE_NAMES = ["1990前", "1991-2050", "2050后"];
 function renderCardTimelines(timelines) {
@@ -9,10 +9,27 @@ function renderCardTimelines(timelines) {
     }).join("");
 }
 async function loadCardInfo(){
-    const response = await fetch(
-        "static/js/card_info.json"
-    );
-    cardInfo = await response.json();
+    // 优先使用服务端从 Cards.py 实时生成的卡牌数据，避免前后端文案漂移；
+    // 静态 JSON 只作为离线/无接口时的兜底。
+    const sources = ["/api/card_info", "static/js/card_info.json"];
+    let lastError = null;
+    for (const source of sources) {
+        try {
+            const response = await fetch(source, { cache: "no-store" });
+            if (!response.ok) {
+                throw new Error(`HTTP ${response.status}`);
+            }
+            const data = await response.json();
+            if (!Array.isArray(data) || data.length === 0) {
+                throw new Error("卡牌数据为空");
+            }
+            cardInfo = data;
+            return;
+        } catch (err) {
+            lastError = err;
+        }
+    }
+    throw lastError || new Error("卡牌数据加载失败");
 }
 function getCardInfo(id){
     console.log("cardInfo:", cardInfo);
@@ -87,7 +104,7 @@ function renderExpandedHand(cards) {
                     ${(cardState.tags || []).map((tag) => `<span class="card-tag">${tag}</span>`).join("")}
                 </div>
                 <div class="card-image">
-                    <img src="assets/cards/${cardState.id}.png" onerror="this.onerror=null;this.src='assets/testcard.jpg'">
+                    <img loading="lazy" decoding="async" src="assets/cards/${cardState.id}.webp" onerror="this.onerror=null;this.src='assets/testcard.jpg'">
                 </div>
                 <div class="card-stats">
                     <span class="attack">
@@ -118,7 +135,7 @@ function renderExpandedHand(cards) {
                     ${(cardState.tags || []).map((tag) => `<span class="card-tag">${tag}</span>`).join("")}
                 </div>
                 <div class="card-image">
-                    <img src="assets/cards/${cardState.id}.png" onerror="this.onerror=null;this.src='assets/testcard.jpg'">
+                    <img loading="lazy" decoding="async" src="assets/cards/${cardState.id}.webp" onerror="this.onerror=null;this.src='assets/testcard.jpg'">
                 </div>
                 <div class="card-text">
                     ${info.effect}
@@ -141,7 +158,7 @@ function play_enemy_use_card(card_id) {
                     ${info.name}
                 </div>
                 <div class="card-image">
-                    <img src="assets/cards/${card_id}.png" onerror="this.onerror=null;this.src='assets/testcard.jpg'">
+                    <img loading="lazy" decoding="async" src="assets/cards/${card_id}.webp" onerror="this.onerror=null;this.src='assets/testcard.jpg'">
                 </div>
                 <div class="card-text">
                     ${info.effect}

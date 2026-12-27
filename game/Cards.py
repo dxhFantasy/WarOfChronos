@@ -29,7 +29,7 @@ C = 2
 
 allCards: list[UnitCard | CommandCard] = [
   # ================= 0 =================
-  UnitCard(6, 7, [Tag(Keyword.Guard), Tag(Keyword.Prepared)], 7, 2,
+  UnitCard(6, 6, [Tag(Keyword.Guard), Tag(Keyword.Prepared)], 7, 2,
           'ZTZ99A主战坦克', 'N', UnitType.tank, B, '守护,预备'),
 
   # ================= 1 =================
@@ -81,7 +81,7 @@ allCards: list[UnitCard | CommandCard] = [
   ), dect_='使所有敌方单位攻击力变为 0；友方失去 2 个行动点槽', tl=C),
 
   # ================= 5 单位：闪击 + 亡计 =================
-  UnitCard(5, 4, [Tag(Keyword.Blitz), Tag(Keyword.Deathrattle)], 6, 2,
+  UnitCard(4, 4, [Tag(Keyword.Blitz), Tag(Keyword.Deathrattle)], 6, 2,
           '强-5 强击机', 'N', UnitType.bomber, B,
           '闪击。亡计：对敌方总部造成 3 点伤害',
           effects_=(
@@ -99,6 +99,7 @@ allCards: list[UnitCard | CommandCard] = [
       trigger=Trigger(EventType.SELF_DEPLOYED),
       lifespan=Lifespan.Once(),
       actions=(Buff(Selection.Units(Side.ENEMY), -1, -2),
+              CustomAction(_OP_TO_TOP, None, {'值': 8}),
               CustomAction(_OP_TO_TOP, None, {'值': 8}),),
   ),), dect_='使所有敌方单位获得 -1-2，将两张"白袍军"置于友方卡组顶', tl=A),
 
@@ -199,8 +200,8 @@ allCards: list[UnitCard | CommandCard] = [
   ), dect_='穿梭，抽 1 张牌', tl=B),
 
   # ================= 19 调试：C 时间段穿梭 =================
-  UnitCard(1,2, [Tag(Keyword.TimeWarp),Tag(Keyword.Blitz)], 2, 1, '"星环"号', '', 
-          UnitType.fighter, C, dect_='穿梭，抽 1 张牌'),
+  UnitCard(1,2, [Tag(Keyword.TimeWarp),Tag(Keyword.Blitz)], 2, 1, '"星环"号', 'N',
+          UnitType.fighter, C, dect_='闪击，穿梭'),
 
   # ================= 20 调试：大航海开关 =================
   CommandCard(1, [], '篡改大航海', '', effects_=(
@@ -285,7 +286,7 @@ allCards: list[UnitCard | CommandCard] = [
 
   # ================= 28 A：志愿军第38军 =================
   UnitCard(5, 4, [], 4, 1, '志愿军第38军"万岁军"', 'N', UnitType.infantry, A,
-          '部署：所有友方步兵获得 +1+1',
+          '别名“万岁军”。\n部署：所有友方步兵获得 +1+1',
           effects_=(
             Effect(
               trigger=Trigger(EventType.SELF_DEPLOYED),
@@ -313,7 +314,7 @@ allCards: list[UnitCard | CommandCard] = [
   UnitCard(2, 7,
           [Tag(Keyword.Guard),
           PassiveTag(PT=PassiveType.TakeDamage, CT=ClacType.MLimit, value=1)],
-          5, 1, '近卫第13步兵师', 'N', UnitType.infantry, A,
+          6, 1, '近卫第13步兵师', 'N', UnitType.infantry, A,
           '守护。本单位受到的伤害至多为 1'),
 
   # ================= 31 B：第75游骑兵团 =================
@@ -373,7 +374,7 @@ allCards: list[UnitCard | CommandCard] = [
   ), dect_='抽 2 张牌。友方总部受到 2 点伤害', tl=A),
 
   # ================= 36 B：沙漠风暴 =================
-  CommandCard(5, [], '沙漠风暴', '', effects_=(
+  CommandCard(4, [], '沙漠风暴', '', effects_=(
     Effect(
       trigger=Trigger(EventType.SELF_DEPLOYED),
       lifespan=Lifespan.Once(),
@@ -412,7 +413,7 @@ allCards: list[UnitCard | CommandCard] = [
           )),
 
   # ================= 39 A：上甘岭战役 =================
-  CommandCard(4, [], '上甘岭战役', '', effects_=(
+  CommandCard(3, [], '上甘岭战役', '', effects_=(
     Effect(
       trigger=Trigger(EventType.SELF_DEPLOYED),
       lifespan=Lifespan.Once(),
@@ -488,7 +489,7 @@ allCards: list[UnitCard | CommandCard] = [
           )),
 
   # ================= 46 C：第120穿梭特遣队 =================
-  UnitCard(3, 3, [Tag(Keyword.TimeWarp)], 2, 1, '第120穿梭特遣队', 'N',
+  UnitCard(3, 3, [Tag(Keyword.TimeWarp)], 3, 1, '第120穿梭特遣队', 'N',
           UnitType.infantry, C,
           '穿梭。部署：抽 1 张牌',
           effects_=(
@@ -586,7 +587,7 @@ allCards: list[UnitCard | CommandCard] = [
   ), dect_='穿梭', tl=C),
   # 58 B 古筝行动
   CommandCard(
-    6, [], '古筝行动', '',
+    4, [], '古筝行动', '',
     effects_=(
       Effect(
         trigger=Trigger(EventType.SELF_DEPLOYED),
@@ -645,7 +646,7 @@ allCards: list[UnitCard | CommandCard] = [
     )
   ),
   # ================= 62 B 豹2A4
-  UnitCard(6, 6, [], 5, 1, '豹2A4', 'N', UnitType.tank, B, ''),
+  UnitCard(6, 5, [], 5, 1, '豹2A4', 'N', UnitType.tank, B, ''),
   # ================= 63 B 自杀无人机
   UnitCard(
     7, 1,
@@ -658,7 +659,7 @@ allCards: list[UnitCard | CommandCard] = [
   ),
   # ================= 64 AB 预备役部队
   UnitCard(
-    1, 1, [Tag(Keyword.Blitz)], 1, 0, '预备役部队', 'N',
+    1, 1, [Tag(Keyword.Blitz)], 1, 1, '预备役部队', 'N',
     UnitType.infantry, [A, B],
     '闪击。友方回合开始时获得 +1+1',
     effects_=(
@@ -673,7 +674,7 @@ allCards: list[UnitCard | CommandCard] = [
   ),
   # ================= 65 B 征兵动员
   CommandCard(
-    2, [], '征兵动员', '',
+    3, [], '征兵动员', '',
     effects_=(
       Effect(
         Trigger(EventType.SELF_DEPLOYED),

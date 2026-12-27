@@ -260,13 +260,17 @@ KEYWORD_ALPINE: Final[str] = "Alpine"
 # 2. 运行上下文
 # ============================================================
 
+def NewIntMapping() -> dict[str, int]:
+    return {}
+
+
 @dataclass(frozen=True)
 class GameEvent:
     """一条游戏事件。actor 是事件发起者，subject 是事件主体实体。"""
     kind: EventType
     actor: PlayerId | None = None
     subject: EntityId | None = None
-    data: dict[str, int] = field(default_factory=dict)
+    data: dict[str, int] = field(default_factory=NewIntMapping)
 
 
 @dataclass(frozen=True)
@@ -641,12 +645,16 @@ class PlayEffectAction(Action):
         ctx.interp.Attach(self.effect, ctx.owner, host)
 
 
+def NewIntStrMapping() -> dict[str, int | str]:
+    return {}
+
+
 @dataclass(frozen=True)
 class CustomAction(Action):
     """逃生口：交给 GamePort.CustomAction 处理。"""
     op: str
     selection: Selection | None = None
-    args: dict[str, int | str] = field(default_factory=dict)
+    args: dict[str, int | str] = field(default_factory=NewIntStrMapping)
 
     def Exec(self, ctx: EvalContext) -> None:
         if self.selection is None:
