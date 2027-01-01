@@ -215,6 +215,8 @@ function selectUnit(unit, element) {
         .toggleClass("hidden", !unit.canMove);
     $("#unit-attack-button")
         .toggleClass("hidden", !unit.canAttack);
+    $("#unit-rearguard-button")
+        .toggleClass("hidden", !unit.canRearguard);
     let rect = element[0].getBoundingClientRect();
     $("#unit-actions")
         .removeClass("hidden")
@@ -296,6 +298,22 @@ function sendUnitAttack(target) {
     $("#hand-overlay").removeClass("active");
 }
 
+function sendRearguard(timeline) {
+    let unit = unitActionState.unit;
+    if (!unit) {
+        return;
+    }
+    safeSocketSend(JSON.stringify({
+        action: "player_operation",
+        op_type: "rearguard",
+        unit_id: unit.id,
+        timeline: timeline
+    }));
+    hideTimelineSelect();
+    cancelUnitSelection();
+    $("#hand-overlay").removeClass("active");
+}
+
 function handleUnitClick(element) {
     let unit_id = Number(element.attr("data-unit-id"));
     let unit = findUnitById(unit_id);
@@ -328,7 +346,7 @@ function handleUnitClick(element) {
         cancelUnitSelection();
         return true;
     }
-    if (!unit.canMove && !unit.canAttack) {
+    if (!unit.canMove && !unit.canAttack && !unit.canRearguard) {
         showNotice("该单位本回合无法行动", "warning");
         return true;
     }
@@ -570,17 +588,23 @@ function sendUseCard(timeline) {
 }
 
 function openTimelineSelect() {
-    if (!deployState.active) {
+    let isRearguard = unitActionState.active && unitActionState.mode === "rearguard";
+    if (!deployState.active && !isRearguard) {
         return;
     }
     if (!gameState) {
         return;
     }
-    let isDeploy = !!deployState.pending_zone;
-    $("#timeline-title").text(isDeploy ? "穿梭部署" : "穿梭");
-    $("#timeline-hint").text(isDeploy
-        ? "选择要部署到的时间线"
-        : "选择要前往的时间线");
+    let isDeploy = !isRearguard && !!deployState.pending_zone;
+    if (isRearguard) {
+        $("#timeline-title").text("断后");
+        $("#timeline-hint").text("选择要前往的时间线（将牺牲所选单位）");
+    } else {
+        $("#timeline-title").text(isDeploy ? "穿梭部署" : "穿梭");
+        $("#timeline-hint").text(isDeploy
+            ? "选择要部署到的时间线"
+            : "选择要前往的时间线");
+    }
     let options = $("#timeline-options");
     options.empty();
     let enabled = 0;
@@ -639,6 +663,10 @@ function timelineDeployAllowed(index) {
 }
 
 function confirmTimeline(timeline) {
+    if (unitActionState.active && unitActionState.mode === "rearguard") {
+        sendRearguard(timeline);
+        return;
+    }
     if (deployState.pending_zone) {
         let zone = deployState.pending_zone;
         deployState.pending_zone = null;
@@ -738,6 +766,15 @@ $("#unit-move-button").click(() => {
 $("#unit-attack-button").click(() => {
     enterUnitAttackMode();
 });
+$("#unit-rearguard-button").click(() => {
+    let unit = unitActionState.unit;
+    if (!unitActionState.active || !unit || !unit.canRearguard) {
+        return;
+    }
+    unitActionState.mode = "rearguard";
+    $("#unit-actions").addClass("hidden");
+    openTimelineSelect();
+});
 $("#unit-cancel-button").click(() => {
     cancelUnitSelection();
 });
@@ -753,6 +790,10 @@ $(document).on("click", ".timeline-option", function() {
 });
 $("#timeline-cancel-button").click(() => {
     hideTimelineSelect();
+    if (unitActionState.active && unitActionState.mode === "rearguard") {
+        cancelUnitSelection();
+        return;
+    }
     cancelDeploy();
 });
 $(document).on("keydown", (e) => {
@@ -760,6 +801,9 @@ $(document).on("keydown", (e) => {
         if (deployState.active) {
             cancelDeploy();
             return;
+        }
+        if (unitActionState.active && unitActionState.mode === "rearguard") {
+            hideTimelineSelect();
         }
         cancelUnitSelection();
     }

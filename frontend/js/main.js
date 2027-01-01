@@ -270,6 +270,7 @@ function updateCardButtonPosition(card){
 $(document).on("click", ".expanded-card", function(e){
     console.log("click card");
     e.stopPropagation();
+    hideHandCardTooltip();
     let card = $(this);
     if(card.hasClass("selected")){
         card.removeClass("selected");
@@ -545,6 +546,7 @@ function renderBattlefield(cur_bf, stateData) {
         .addClass(owner_class);
 }
 function updateGameState(stateData) {
+    hideHandCardTooltip();
     if(deployState.active){
         cancelDeploy();
     }

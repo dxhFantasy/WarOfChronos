@@ -21,7 +21,7 @@
         "name": "破釜沉舟",
         "cost": 7,
         "type": "command",
-        "effect": "使所有友方单位获得 +4-1，本回合结束时复原；对友方总部造成 7 点伤害"
+        "effect": "使所有友方单位获得 +4-1，直到回合结束；对友方总部造成 7 点伤害"
     },
     {
         "name": "全频带阻塞干扰",
@@ -553,5 +553,23 @@
         "cost": 2,
         "type": "command",
         "effect": "所有友方单位获得闪击"
+    },
+    {
+        "name": "断后通信兵",
+        "cost": 1,
+        "type": "unit",
+        "effect": "亡计：抽 1 张牌",
+        "attack": 1,
+        "defense": 1,
+        "actionCost": 1
+    },
+    {
+        "name": "时序工兵",
+        "cost": 2,
+        "type": "unit",
+        "effect": "亡计：获得 1 个行动点",
+        "attack": 2,
+        "defense": 2,
+        "actionCost": 1
     }
 ]

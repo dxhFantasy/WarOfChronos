@@ -9,7 +9,13 @@ from typing import Any, cast
 
 from game.Cards import CardToHand
 from game.game import Game
-from server.bot import BotParams, PARAM_BOUNDS, SimpleBot, params_from_mapping
+from server.bot import (
+    BotParams,
+    PARAM_BOUNDS,
+    SimpleBot,
+    analyze_card_effects,
+    params_from_mapping,
+)
 from server.bot_trainer import play_headless_match
 
 
@@ -31,6 +37,10 @@ class BotTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(params.attack_bias, PARAM_BOUNDS["attack_bias"][1])
         self.assertEqual(params.deploy_bias, PARAM_BOUNDS["deploy_bias"][0])
         self.assertEqual(params.hq_attack_bias, BotParams().hq_attack_bias)
+
+    def test_new_deathrattles_are_analyzed(self) -> None:
+        self.assertEqual(analyze_card_effects(75).deathrattle_draw, 1)
+        self.assertEqual(analyze_card_effects(76).deathrattle_ap, 1)
 
     def test_warp_prefers_timeline_with_playable_hand(self) -> None:
         game = Game()

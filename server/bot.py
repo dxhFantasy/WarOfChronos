@@ -25,7 +25,9 @@ from game.classes.CommandEffect import (
     CustomAction,
     DamageAction,
     DrawAction,
+    EventType,
     HealAction,
+    OP_AP,
     OP_CHANGE_EVENT,
     Selection,
     Side,
@@ -96,6 +98,15 @@ class BotParams:
     move_front_bonus: float = 2.0
     move_retreat_bonus: float = 1.0
     retreat_hp_threshold: float = 2.0
+    # 断后与亡计
+    rearguard_bias: float = 0.0
+    rearguard_target_weight: float = 1.0
+    rearguard_sacrifice_weight: float = 0.2
+    rearguard_no_playable_bonus: float = 4.0
+    rearguard_deathrattle_weight: float = 0.5
+    deathrattle_bias: float = 0.0
+    deathrattle_draw_weight: float = 1.5
+    deathrattle_ap_weight: float = 1.5
 
 
 PARAM_BOUNDS: dict[str, tuple[float, float]] = {
@@ -145,6 +156,14 @@ PARAM_BOUNDS: dict[str, tuple[float, float]] = {
     "move_front_bonus": (0.0, 10.0),
     "move_retreat_bonus": (0.0, 10.0),
     "retreat_hp_threshold": (0.0, 8.0),
+    "rearguard_bias": (-20.0, 30.0),
+    "rearguard_target_weight": (0.0, 2.0),
+    "rearguard_sacrifice_weight": (0.0, 2.0),
+    "rearguard_no_playable_bonus": (0.0, 20.0),
+    "rearguard_deathrattle_weight": (0.0, 2.0),
+    "deathrattle_bias": (-5.0, 20.0),
+    "deathrattle_draw_weight": (0.0, 10.0),
+    "deathrattle_ap_weight": (0.0, 10.0),
 }
 
 
@@ -234,6 +253,8 @@ class CardEffectInfo:
     has_event_toggle: bool = False
     enemy_hq_damage: int = 0
     self_hq_damage: int = 0
+    deathrattle_draw: int = 0
+    deathrattle_ap: int = 0
 
 
 def _iter_nodes(obj: object) -> Iterator[Any]:
@@ -256,9 +277,27 @@ def analyze_card_effects(card_id: int) -> CardEffectInfo:
     has_draw = has_heal = has_event_toggle = False
     enemy_hq_damage = 0
     self_hq_damage = 0
+    deathrattle_draw = 0
+    deathrattle_ap = 0
 
     for effect in getattr(card, "effects", ()):
+        subject = effect.trigger.subjectMatches
+        is_deathrattle = (
+            effect.trigger.on is EventType.UNIT_DESTROYED
+            and subject is not None
+            and subject.anchor is Anchor.SELF
+        )
         for node in _iter_nodes(effect.actions):
+            if is_deathrattle:
+                if isinstance(node, DrawAction):
+                    deathrattle_draw += (
+                        node.amount if isinstance(node.amount, int) else 1
+                    )
+                elif isinstance(node, CustomAction) and node.op == OP_AP:
+                    try:
+                        deathrattle_ap += int(node.args.get("值", 0))
+                    except (TypeError, ValueError):
+                        pass
             if isinstance(node, Selection) and node.anchor is Anchor.SEARCH:
                 if node.owner is Side.ENEMY:
                     has_enemy = True
@@ -302,6 +341,8 @@ def analyze_card_effects(card_id: int) -> CardEffectInfo:
         has_event_toggle=has_event_toggle,
         enemy_hq_damage=enemy_hq_damage,
         self_hq_damage=self_hq_damage,
+        deathrattle_draw=deathrattle_draw,
+        deathrattle_ap=deathrattle_ap,
     )
 
 
@@ -381,6 +422,32 @@ class SimpleBot:
     def _enemy_units(self) -> list[Unit]:
         return self._units(self._enemy_side())
 
+    def _playable_hand_count(self, timeline: int, action_point: int) -> int:
+        """Number of hand cards whose timeline and cost allow playing in the given timeline."""
+        player = self._player()
+        count = 0
+        for handcard in player.handCards:
+            if timeline in allCards[handcard.id].timelines \
+                    and handcard.cost <= action_point:
+                count += 1
+        return count
+
+    def _has_playable_hand_card(self) -> bool:
+        player = self._player()
+        return self._playable_hand_count(
+            self.game.currentBF, player.actionPoint) > 0
+
+    def _deathrattle_value(self, cardId: int) -> float:
+        """Approximate the value of a card's deathrattle using trained weights."""
+        card = allCards[cardId]
+        info = analyze_card_effects(cardId)
+        value = 0.0
+        if any(tag.keyword is Keyword.Deathrattle for tag in card.tags):
+            value += self.params.deathrattle_bias
+        value += self.params.deathrattle_draw_weight * info.deathrattle_draw
+        value += self.params.deathrattle_ap_weight * info.deathrattle_ap
+        return value
+
     # ---- turn driver (server / bot-vs-bot) ----
 
     async def play_turn(self) -> None:
@@ -416,6 +483,7 @@ class SimpleBot:
         candidates.extend(self._deploy_candidates())
         candidates.extend(self._attack_candidates())
         candidates.extend(self._move_candidates())
+        candidates.extend(self._rearguard_candidates())
         if not candidates:
             return None
         score, action = max(candidates, key=lambda item: item[0])
@@ -635,6 +703,7 @@ class SimpleBot:
                 timelines = [current]
             keywords = {tag.keyword for tag in card.tags}
             base_score = params.deploy_bias
+            base_score += self._deathrattle_value(handcard.id)
             base_score += params.deploy_attack_weight * card.attack
             base_score += params.deploy_defense_weight * card.defense
             base_score -= params.deploy_cost_weight * handcard.cost
@@ -681,6 +750,32 @@ class SimpleBot:
                     "op_type": "move_unit",
                     "unit_id": unit.id,
                     "target": "frontline" if target == F else "player_base",
+                }))
+        return candidates
+
+    def _rearguard_candidates(self) -> list[tuple[float, dict[str, Any]]]:
+        """Consider sacrificing a unit for 断后 whenever the rule allows it."""
+        params = self.params
+        has_playable = self._has_playable_hand_card()
+        candidates: list[tuple[float, dict[str, Any]]] = []
+        for unit in self._own_units():
+            if not self.game.CanRearguard(unit, self.side):
+                continue
+            deathrattle_value = self._deathrattle_value(unit.cardId)
+            for timeline in (0, 1, 2):
+                if timeline == self.game.currentBF:
+                    continue
+                score = params.move_bias + params.rearguard_bias
+                score += params.rearguard_target_weight * self.warp_timeline_score(timeline)
+                score -= params.rearguard_sacrifice_weight * (unit.atk + unit.dfns)
+                score += params.rearguard_deathrattle_weight * deathrattle_value
+                if not has_playable:
+                    score += params.rearguard_no_playable_bonus
+                score -= params.ap_cost_weight
+                candidates.append((score, {
+                    "op_type": "rearguard",
+                    "unit_id": unit.id,
+                    "timeline": timeline,
                 }))
         return candidates
 

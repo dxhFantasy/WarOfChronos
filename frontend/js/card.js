@@ -1,4 +1,4 @@
-﻿let cardInfo = [];
+let cardInfo = [];
 const CARD_TIMELINE_LABELS = ["A", "B", "C"];
 const CARD_TIMELINE_NAMES = ["1990前", "1991-2050", "2050后"];
 function renderCardTimelines(timelines) {
@@ -35,6 +35,80 @@ function getCardInfo(id){
     console.log("cardInfo:", cardInfo);
     return cardInfo[id];
 }
+function hideHandCardTooltip() {
+    $("#hand-card-tooltip").removeClass("active");
+}
+function showHandCardTooltip(cardState, element) {
+    if (!cardState || !element) {
+        return;
+    }
+    const info = getCardInfo(cardState.id);
+    if (!info) {
+        return;
+    }
+    let tip = $("#hand-card-tooltip");
+    if (!tip.length) {
+        tip = $("<div id='hand-card-tooltip'></div>").appendTo("body");
+    }
+    tip.empty();
+
+    let header = $("<div class='unit-tooltip-header'></div>").appendTo(tip);
+    $("<span class='unit-tooltip-name'></span>")
+        .text(info.name || "未知卡牌")
+        .appendTo(header);
+    $("<span class='unit-tooltip-owner'></span>")
+        .text(info.type === "unit" ? "单位" : "指令")
+        .appendTo(header);
+
+    let meta = $("<div class='unit-tooltip-meta'></div>").appendTo(tip);
+    let cost = cardState.cost;
+    if (cost === undefined || cost === null) {
+        cost = info.cost;
+    }
+    $("<span></span>").text(`费用 ${cost !== undefined && cost !== null ? cost : "?"}`).appendTo(meta);
+    if (info.type === "unit") {
+        $("<span></span>")
+            .text(`攻击 ${info.attack} · 防御 ${info.defense} · 行动 ${info.actionCost}`)
+            .appendTo(meta);
+    }
+    let timelines = (cardState.timelines || [])
+        .map((timeline) => CARD_TIMELINE_LABELS[timeline] || "?")
+        .join("/");
+    if (timelines) {
+        $("<span></span>").text(`时间线 ${timelines}`).appendTo(meta);
+    }
+
+    let tags = (cardState.tags || [])
+        .map((tag) => String(tag).replace(/^_/, ""))
+        .filter((tag) => tag.length > 0);
+    if (tags.length) {
+        let tagBox = $("<div class='unit-tooltip-tags'></div>").appendTo(tip);
+        tags.forEach((tag) => {
+            $("<span class='unit-tooltip-tag'></span>").text(tag).appendTo(tagBox);
+        });
+    }
+
+    let effect = (info.effect || "").trim();
+    $("<div class='unit-tooltip-effect'></div>")
+        .text(effect || "无额外效果")
+        .appendTo(tip);
+
+    tip.addClass("active");
+    let rect = element.getBoundingClientRect();
+    let width = tip.outerWidth() || 380;
+    let height = tip.outerHeight() || 180;
+    let left = rect.right + 12;
+    if (left + width > window.innerWidth - 8) {
+        left = rect.left - width - 12;
+    }
+    left = Math.max(8, Math.min(left, window.innerWidth - width - 8));
+    let top = rect.top + rect.height / 2 - height / 2;
+    top = Math.max(8, Math.min(top, window.innerHeight - height - 8));
+    tip.css({
+        left: `${left}px`,
+        top: `${top}px`
+    });
+}
 function renderCompactHand(cards){
     let gap = Math.min(
         35,
@@ -51,6 +125,8 @@ function renderCompactHand(cards){
             index * gap,
             zIndex:index
         });
+        div.attr("data-index", index);
+        div.data("cardState", card);
         $("#player-hand")
             .append(div);
     });
@@ -144,9 +220,29 @@ function renderExpandedHand(cards) {
             `);
         }
         
+        element.data("cardState", cardState);
         container.append(element);
     });
 }
+$(document).on("mouseenter", "#player-hand .compact-card", function() {
+    showHandCardTooltip($(this).data("cardState"), this);
+});
+$(document).on("mouseenter", "#expanded-hand .expanded-card", function() {
+    showHandCardTooltip($(this).data("cardState"), this);
+});
+$(document).on(
+    "mouseleave",
+    "#player-hand .compact-card, #expanded-hand .expanded-card",
+    hideHandCardTooltip
+);
+$("#expanded-hand").on("scroll", hideHandCardTooltip);
+$(window).on("resize scroll", hideHandCardTooltip);
+$(document).on(
+    "click",
+    "#player-hand, #close-hand, #expanded-hand .expanded-card",
+    hideHandCardTooltip
+);
+
 function play_enemy_use_card(card_id) {
     let info = cardInfo[card_id] || { name: "未知指令", cost: 0, effect: "" };
     let card = $(`

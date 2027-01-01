@@ -12,6 +12,7 @@ class ActionType(Enum):
   TurnStart = '回合开始'
   TurnEnd = '回合结束'
   Move = '单位移动'
+  Rearguard = '断后'
 
   ...
 

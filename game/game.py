@@ -104,6 +104,8 @@ DA = 0
 F = 1
 DB = 2
 
+REARGUARD_AP_COST = 1
+
 E1 = 0
 E2 = 1
 E3 = 2
@@ -157,6 +159,7 @@ class Game(GamePort):
     self.attacked : list[int] = []
     self.attackedByAction : list[int] = []
     self.deployedThisTurn : list[int] = []
+    self.rearguardUsed : list[str] = []
 
 
 
@@ -306,6 +309,44 @@ class Game(GamePort):
     base = DA if owner == 'A' else DB
     return self.FrontlineHasGuard(
       self.battlefields[self.currentBF].frontlines[base], owner)
+
+  def CountCurrentUnits(self, player: str) -> int:
+    '''当前时间线某方存活的单位数'''
+    count = 0
+    for fl in self.battlefields[self.currentBF].frontlines:
+      for u in fl.targets:
+        if u.owner == player and u.dfns > 0:
+          count += 1
+    return count
+
+  def HasPlayableHandCard(self, player: str) -> bool:
+    '''手牌中是否存在时间线与费用都满足当前时间线条件的牌。'''
+    p = self.GetPlayer(player)
+    if p is None:
+      return False
+    for hc in p.handCards:
+      if self.currentBF in allCards[hc.id].timelines \
+          and hc.cost <= p.actionPoint:
+        return True
+    return False
+
+  def CanRearguard(self, u: Unit | None, player: str) -> bool:
+    '''当前单位是否可以执行“断后”：劣势或手牌卡死时牺牲本单位逃往其他时间线。'''
+    if u is None or u.owner != player or u.dfns <= 0:
+      return False
+    if self.GetUnitById(u.id) is None:
+      return False
+    if not self.IsTurn(player):
+      return False
+    if player in self.rearguardUsed:
+      return False
+    p = self.GetPlayer(player)
+    if p is None or p.actionPoint < REARGUARD_AP_COST:
+      return False
+    enemy = 'B' if player == 'A' else 'A'
+    if self.CountCurrentUnits(player) < self.CountCurrentUnits(enemy):
+      return True
+    return not self.HasPlayableHandCard(player)
 
   def GetMoveTargets(self,u : Unit | None,player : str) -> list[int]:
     '''返回本单位本回合可以移动到的阵线下标'''
@@ -813,6 +854,36 @@ class Game(GamePort):
             raise Exception('此单位被守护')
           raise Exception('攻击距离不足')
         self.AttackUnit(u,entry.target,player)
+      elif eType == ActionType.Rearguard:
+        if entry.actorId is None:
+          raise Exception('未选择断后的单位')
+        if entry.timeline is None:
+          raise Exception('请选择断后的时间线')
+        if entry.timeline not in (A,B,C):
+          raise Exception('不存在的时间线')
+        if entry.timeline == self.currentBF:
+          raise Exception('请选择其他时间线')
+        u = self.GetUnitById(entry.actorId)
+        if u is None:
+          raise Exception('断后的单位不存在')
+        if u.owner != player:
+          raise Exception('不能牺牲敌方单位')
+        if not self.IsTurn(player):
+          raise Exception('当前不是你的回合')
+        if player in self.rearguardUsed:
+          raise Exception('本回合已经断后过')
+        if playerStruct.actionPoint < REARGUARD_AP_COST:
+          raise Exception('行动点不足')
+        enemy = 'B' if player == 'A' else 'A'
+        if self.CountCurrentUnits(player) >= self.CountCurrentUnits(enemy) \
+            and self.HasPlayableHandCard(player):
+          raise Exception('只有在当前时间线单位数少于对手或手牌中没有可打出的牌时才能断后')
+        # 先把单位留在旧时间线结算死亡，再完成时间线跃迁。
+        u.dfns = -1
+        self.Check()
+        self.TimeWarp(entry.timeline)
+        playerStruct.actionPoint -= REARGUARD_AP_COST
+        self.rearguardUsed.append(player)
         
 
       
@@ -905,6 +976,7 @@ class Game(GamePort):
     self.attacked.clear()
     self.attackedByAction.clear()
     self.deployedThisTurn.clear()
+    self.rearguardUsed.clear()
     self.effectInterp.HandleEvent(
     GameEvent(EventType.TURN_STARTED, actor=nextPlayer))
     # for c in self.clocks:
