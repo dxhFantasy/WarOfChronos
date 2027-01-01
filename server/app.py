@@ -5,10 +5,11 @@
 '''
 import asyncio
 import secrets
-from fastapi import FastAPI, WebSocket, WebSocketDisconnect
+from collections.abc import Awaitable, Callable
+from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 from pathlib import Path
 import sys
 from .room import (
@@ -35,6 +36,20 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+@app.middleware("http")
+async def no_cache_frontend(
+    request: Request,
+    call_next: Callable[[Request], Awaitable[Response]],
+) -> Response:
+    """避免 Edge/360 等浏览器长时间缓存旧前端，造成 JS/CSS 版本不一致。"""
+    response = await call_next(request)
+    if request.url.path == "/" or request.url.path.startswith("/static/"):
+        response.headers["Cache-Control"] = "no-store"
+        response.headers["Pragma"] = "no-cache"
+        response.headers["Expires"] = "0"
+    return response
 
 # 存储所有WebSocket连接
 connections: list[WebSocket] = []

@@ -110,6 +110,8 @@ python run_game.py --no-browser --port 8000
 
 也可以使用 `launch_local.bat` / `launch_online.bat`。打包后的 exe 直接运行即可，局域网玩家用本机 IP + 端口访问。
 
+> 如果更新前端后 Edge 等浏览器仍显示旧行为，先重启服务并在页面里按 `Ctrl+F5` 强制刷新一次。服务端已对首页和 `/static` 资源发送 `no-store`，`index.html` 里的本地 JS/CSS 也带版本参数，避免新旧文件混用。
+
 ## 开发与维护
 
 ### 卡牌数据与前后端同步
