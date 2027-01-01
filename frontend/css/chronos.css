@@ -955,7 +955,8 @@ h1 {
     box-shadow:0 0 18px rgba(239,68,68,.85);
     animation:target-pulse 1.2s infinite;
 }
-#unit-detail-tooltip {
+#unit-detail-tooltip,
+#hand-card-tooltip {
     position:fixed;
     z-index:5000;
     width:330px;
@@ -973,10 +974,15 @@ h1 {
     transform:translateY(4px);
     transition:opacity .12s ease, transform .12s ease, visibility .12s ease;
 }
-#unit-detail-tooltip.active {
+#unit-detail-tooltip.active,
+#hand-card-tooltip.active {
     opacity:1;
     visibility:visible;
     transform:translateY(0);
+}
+#hand-card-tooltip {
+    z-index:6000;
+    width:380px;
 }
 #unit-detail-tooltip.owner-enemy {
     border-color:rgba(239,68,68,.7);

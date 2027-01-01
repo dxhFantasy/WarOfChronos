@@ -1,12 +1,17 @@
-"""Headless self-play and evolutionary tuning for the heuristic bot.
+"""Headless (μ+λ) evolution strategy for the heuristic bot.
 
-The game is simulated entirely in memory: no WebSocket, no browser, no state
-serialization. ``train_bot.py`` runs this in the background while the server
-keeps using whatever parameters are currently saved locally.
+Each generation reloads the latest saved champion from the local parameter file
+and uses it as the opponent for the whole generation. The μ parents generate λ
+offspring by mutation; all μ+λ individuals are evaluated against that
+opponent, and the best μ are selected as the next generation's parents
+(truncation selection). The best of μ+λ is written back immediately and becomes
+the next generation's opponent.
 
-CPU-bound games do not benefit from Python threads because of the GIL, so the
-population is evaluated with a process pool (``ProcessPoolExecutor``).
-Use ``--workers 1`` for debugging/serial runs.
+All μ+λ individuals in a generation are submitted to the parallel evaluator at
+once. Games are CPU-bound pure Python, so a process pool is used instead of
+threads: Python threads would be serialized by the GIL, and the game engine
+also uses process-local global random state. Use ``--workers 1`` for
+debugging/serial runs.
 """
 from __future__ import annotations
 
@@ -254,18 +259,6 @@ def _random_genome(rng: random.Random, base: dict[str, float],
     return _clamp_genome(genome)
 
 
-def _crossover(a: dict[str, float], b: dict[str, float],
-               rng: random.Random) -> dict[str, float]:
-    child: dict[str, float] = {}
-    for key in PARAM_BOUNDS:
-        if rng.random() < 0.5:
-            child[key] = a[key]
-        else:
-            alpha = rng.random()
-            child[key] = a[key] + (b[key] - a[key]) * alpha
-    return child
-
-
 def _mutate(genome: dict[str, float], rng: random.Random,
             rate: float, scale: float) -> dict[str, float]:
     for key, (lo, hi) in PARAM_BOUNDS.items():
@@ -277,19 +270,11 @@ def _mutate(genome: dict[str, float], rng: random.Random,
     return _clamp_genome(genome)
 
 
-def _tournament(population: list[dict[str, float]],
-                results: list[dict[str, Any]],
-                rng: random.Random, size: int = 3) -> dict[str, float]:
-    count = min(size, len(population))
-    indexes = rng.sample(range(len(population)), count)
-    best = max(indexes, key=lambda i: results[i]["fitness"])
-    return population[best]
-
-
 def run_evolution(
     *,
     generations: int = 15,
     population_size: int = 24,
+    offspring_size: int | None = None,
     games_per_individual: int = 12,
     workers: int | None = None,
     seed: int = 1,
@@ -299,13 +284,14 @@ def run_evolution(
     init_path: str | os.PathLike[str] | None = None,
     mutation_rate: float = 0.25,
     mutation_scale: float = 0.08,
-    elite_size: int | None = None,
     verbose: bool = True,
 ) -> dict[str, Any]:
-    if generations < 1 or population_size < 2 or games_per_individual < 1:
-        raise ValueError("generations/population/games 参数不合法")
+    mu = int(population_size)
+    lam = int(offspring_size) if offspring_size is not None else mu
+    if generations < 1 or mu < 1 or lam < 1 or games_per_individual < 1:
+        raise ValueError("generations/population/offspring/games 参数不合法")
     if workers is None:
-        workers = min(8, os.cpu_count() or 1)
+        workers = mu + lam
     workers = max(1, int(workers))
 
     if out_path is None:
@@ -316,7 +302,7 @@ def run_evolution(
     else:
         # 继续进化：把上次保存的本地参数当作当前基线；不存在时使用内置默认值。
         baseline = load_bot_params(out_path)
-    baseline_genome = _genome(baseline)
+    baseline_genome: dict[str, float] = _genome(baseline)
 
     if init_path is not None:
         seed_genome = _genome(load_bot_params(init_path))
@@ -325,81 +311,102 @@ def run_evolution(
 
     rng = random.Random(seed)
     seed_rng = random.Random(seed ^ 0x9E3779B9)
-    if elite_size is None:
-        elite_size = max(1, population_size // 12)
-    elite_size = max(1, min(population_size - 1, elite_size))
 
-    population: list[dict[str, float]] = [dict(seed_genome)]
-    if baseline_genome != seed_genome:
-        population.append(dict(baseline_genome))
-    while len(population) < population_size:
-        population.append(_random_genome(rng, baseline_genome))
+    parents: list[dict[str, float]] = [dict(seed_genome)]
+    if baseline_genome != seed_genome and mu > 1:
+        parents.append(dict(baseline_genome))
+    while len(parents) < mu:
+        parents.append(_random_genome(rng, baseline_genome))
+    parents = parents[:mu]
 
-    best_genome = dict(population[0])
-    best_result: dict[str, Any] | None = None
-    best_generation = 0
+    champion_genome: dict[str, float] = dict(baseline_genome)
+    champion_result: dict[str, Any] | None = None
+    champion_generation = 0
     out_written = False
     completed = False
     started = time.perf_counter()
 
-    def save_best(generation: int) -> None:
+    def save_champion(generation: int, validated: bool = False) -> None:
         nonlocal out_written
-        if best_result is None:
+        if champion_result is None:
             return
         meta = {
             "generation": generation,
-            "fitness": best_result.get("fitness"),
-            "win_rate": best_result.get("win_rate"),
-            "draw_rate": best_result.get("draw_rate"),
-            "avg_margin": best_result.get("avg_margin"),
-            "games_evaluated": best_result.get("games"),
-            "validated": bool(best_result.get("validation", False)),
+            "fitness": champion_result.get("fitness"),
+            "win_rate": champion_result.get("win_rate"),
+            "draw_rate": champion_result.get("draw_rate"),
+            "avg_margin": champion_result.get("avg_margin"),
+            "games_evaluated": champion_result.get("games"),
+            "validated": validated or bool(champion_result.get("validation", False)),
             "games_per_individual": games_per_individual,
             "max_turns": max_turns,
-            "population": population_size,
+            "strategy": "(mu+lambda)-ES",
+            "population": mu,
+            "offspring": lam,
             "seed": seed,
             "workers": workers,
             "fitness_formula": "win_rate + 0.1 * avg_margin",
             "saved_at": datetime.now(timezone.utc).isoformat(),
         }
-        save_bot_params(best_genome, out_path, meta)
+        save_bot_params(champion_genome, out_path, meta)
         out_written = True
 
     executor: ProcessPoolExecutor | None = None
-    ranking: list[int] = []
     if workers > 1:
         executor = ProcessPoolExecutor(max_workers=workers)
     try:
         for generation in range(1, generations + 1):
+            # 第二代起，每代都重新读取上一代写出的冠军作为本代对手。
+            if generation > 1:
+                if out_path.is_file():
+                    baseline_genome = _genome(load_bot_params(out_path))
+                else:
+                    baseline_genome = dict(champion_genome)
+                if baseline_genome not in parents:
+                    parents.insert(0, dict(baseline_genome))
+                    parents = parents[:mu]
+
             gen_started = time.perf_counter()
+            # μ 个父代通过随机复制 + 高斯变异产生 λ 个子代；(μ+λ)-ES 不做交叉。
+            offspring: list[dict[str, float]] = []
+            for _ in range(lam):
+                parent = parents[rng.randrange(mu)]
+                offspring.append(_mutate(dict(parent), rng, mutation_rate, mutation_scale))
+            candidates = parents + offspring
             seeds = [seed_rng.randrange(0, 2**31) for _ in range(games_per_individual)]
             tasks = [
                 (genome, baseline_genome, seeds, max_turns)
-                for genome in population
+                for genome in candidates
             ]
+            results: list[dict[str, Any]]
             if executor is not None:
                 results = list(executor.map(_evaluate_task, tasks))
             else:
                 results = [_evaluate_task(task) for task in tasks]
 
+            def rankKey(index: int) -> float:
+                return float(results[index]["fitness"])
+
             ranking = sorted(
-                range(len(population)),
-                key=lambda i: results[i]["fitness"],
+                range(len(candidates)),
+                key=rankKey,
                 reverse=True,
             )
             top = ranking[0]
-            if best_result is None or results[top]["fitness"] > best_result["fitness"]:
-                best_genome = dict(population[top])
-                best_result = dict(results[top])
-                best_generation = generation
-                save_best(generation)
+            top_result = results[top]
+            if top_result.get("games", 0) > 0:
+                champion_genome = dict(candidates[top])
+                champion_result = dict(top_result)
+                champion_generation = generation
+                save_champion(generation)
 
             mean_fitness = sum(r["fitness"] for r in results) / len(results)
             mean_win_rate = sum(r["win_rate"] for r in results) / len(results)
             errors = [e for r in results for e in r.get("errors", [])]
             if verbose:
+                opponent = "上代冠军" if generation > 1 else "初始基线"
                 print(
-                    f"gen {generation:>3}/{generations} | "
+                    f"gen {generation:>3}/{generations} | μ={mu} λ={lam} | 对手={opponent} | "
                     f"best fit={results[top]['fitness']:.4f} "
                     f"win={results[top]['win_rate']:.3f} | "
                     f"mean fit={mean_fitness:.4f} mean win={mean_win_rate:.3f} | "
@@ -408,30 +415,13 @@ def run_evolution(
                     flush=True,
                 )
 
-            if generation == generations:
-                break
-            # 基线始终保留一个位置，保证“继续训练”不会因为噪声把已有效果回退。
-            new_population: list[dict[str, float]] = [dict(baseline_genome)]
-            for index in ranking[:elite_size]:
-                candidate = dict(population[index])
-                if candidate != baseline_genome:
-                    new_population.append(candidate)
-            new_population = new_population[:population_size]
-            while len(new_population) < population_size:
-                parent_a = _tournament(population, results, rng)
-                parent_b = _tournament(population, results, rng)
-                child = _crossover(parent_a, parent_b, rng)
-                child = _mutate(child, rng, mutation_rate, mutation_scale)
-                new_population.append(child)
-            population = new_population
+            # (μ+λ) 截断选择：从父代和子代共 μ+λ 个个体中保留最好的 μ 个
+            parents = [dict(candidates[index]) for index in ranking[:mu]]
         completed = True
 
-        # 最终用一组全新的验证对局再比较候选，避免把偶然赢了一两局的
-        # “幸运个体”当成训练结果。
-        candidates: list[dict[str, float]] = [dict(baseline_genome)]
-        for genome in [dict(best_genome)] + [
-            dict(population[index]) for index in ranking[: min(4, len(ranking))]
-        ]:
+        # 最终用一组全新的验证对局，在最后一代基线和最后一代前列中确认结果。
+        candidates = [dict(baseline_genome)]
+        for genome in [dict(parents[index]) for index in range(min(4, len(parents)))]:
             if genome not in candidates:
                 candidates.append(genome)
         validation_games = max(4, games_per_individual)
@@ -450,16 +440,16 @@ def run_evolution(
         ]
         if valid_indexes:
             winner = max(valid_indexes, key=lambda i: validation_results[i]["fitness"])
-            best_genome = candidates[winner]
-            best_result = dict(validation_results[winner])
-            best_result["validation"] = True
-            best_generation = generations
-            save_best(generations)
+            champion_genome = candidates[winner]
+            champion_result = dict(validation_results[winner])
+            champion_result["validation"] = True
+            champion_generation = generations
+            save_champion(generations, validated=True)
             if verbose:
                 print(
                     f"验证：{len(candidates)} 个候选 × {validation_games} 局 | "
-                    f"最优 fit={best_result.get('fitness'):.4f} "
-                    f"win={best_result.get('win_rate'):.3f}",
+                    f"最优 fit={champion_result.get('fitness'):.4f} "
+                    f"win={champion_result.get('win_rate'):.3f}",
                     flush=True,
                 )
     except KeyboardInterrupt:
@@ -469,19 +459,19 @@ def run_evolution(
         if executor is not None:
             executor.shutdown(wait=True)
 
-    if best_result is None:
-        best_result = {"fitness": 0.0, "win_rate": 0.0}
+    if champion_result is None:
+        champion_result = {"fitness": 0.0, "win_rate": 0.0}
     if out_written and verbose:
         print(
-            f"已保存最优参数：{out_path} | 第 {best_generation} 代 | "
-            f"fit={best_result.get('fitness')} win={best_result.get('win_rate')} | "
+            f"已保存最优参数：{out_path} | 第 {champion_generation} 代 | "
+            f"fit={champion_result.get('fitness')} win={champion_result.get('win_rate')} | "
             f"总耗时={time.perf_counter() - started:.1f}s",
             flush=True,
         )
     return {
-        "best_genome": best_genome,
-        "best_result": best_result,
-        "best_generation": best_generation,
+        "best_genome": champion_genome,
+        "best_result": champion_result,
+        "best_generation": champion_generation,
         "out_path": str(out_path),
         "baseline": baseline_genome,
         "completed": completed,

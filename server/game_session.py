@@ -247,6 +247,30 @@ class GameSession:
                 target=target,
                 handCardIdx=None
             )
+        elif op_type == "rearguard":
+            raw_unit_id = data.get("unit_id", None)
+            raw_timeline = data.get("timeline", None)
+            if raw_unit_id is None or raw_timeline is None:
+                await self.send_error(player_side, "缺少必要参数")
+                return
+            try:
+                unit_id = int(raw_unit_id)
+                timeline = int(raw_timeline)
+            except (TypeError, ValueError):
+                await self.send_error(player_side, "断后参数不合法")
+                return
+            if timeline not in (0, 1, 2):
+                await self.send_error(player_side, "时间线参数不合法")
+                return
+            entry = LogEntry(
+                TurnNumber=self.game.totalTurn,
+                actorPlayer=player_side,
+                actionType=ActionType.Rearguard,
+                actorId=unit_id,
+                target=None,
+                handCardIdx=None,
+                timeline=timeline
+            )
         else:
             await self.send_error(player_side, "未知的操作类型")
             return
@@ -322,6 +346,7 @@ class GameSession:
                 "canAttack": len(attack_targets) > 0 or can_hq,
                 "attackTargets": attack_targets,
                 "canAttackHq": can_hq,
+                "canRearguard": self.game.CanRearguard(u, view),
             })
         return l
     def handle_frontlines(self, frontlines: list[Frontline], view: Literal['A', 'B']) -> list[dict[str, Any]]:

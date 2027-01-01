@@ -11,6 +11,7 @@ from .classes.CommandEffect import (
 from .classes.CommandEffect import (
     OP_ACTION_COST as _OP_ACTION_COST,
     OP_ADD_TO_HAND as _OP_ADD_TO_HAND,
+    OP_AP as _OP_AP,
     OP_AP_SLOT as _OP_AP_SLOT,
     OP_CHANGE_EVENT as _OP_CHANGE_EVENT,
     OP_SET_ATTACK as _OP_SET_ATTACK,
@@ -791,7 +792,39 @@ allCards: list[UnitCard | CommandCard] = [
     ),
     dect_='所有友方单位获得闪击',
     tl=[A, B]
-  )
+  ),
+  # ================= 75 AB 断后通信兵
+  UnitCard(
+    1, 1, [Tag(Keyword.Deathrattle)], 1, 1,
+    '断后通信兵', 'N', UnitType.infantry, [A, B],
+    '亡计：抽 1 张牌',
+    effects_=(
+      Effect(
+        trigger=Trigger(
+          EventType.UNIT_DESTROYED,
+          subjectMatches=Selection.Self()
+        ),
+        lifespan=Lifespan(),
+        actions=(DrawCards(Side.FRIENDLY, 1),),
+      ),
+    )
+  ),
+  # ================= 76 BC 时序工兵
+  UnitCard(
+    2, 2, [Tag(Keyword.Deathrattle)], 2, 1,
+    '时序工兵', 'N', UnitType.infantry, [B, C],
+    '亡计：获得 1 个行动点',
+    effects_=(
+      Effect(
+        trigger=Trigger(
+          EventType.UNIT_DESTROYED,
+          subjectMatches=Selection.Self()
+        ),
+        lifespan=Lifespan(),
+        actions=(CustomAction(_OP_AP, None, {'值': 1}),),
+      ),
+    )
+  ),
   
 ]
 def RemoveCard(cardIdx : int):

@@ -21,6 +21,14 @@
 ### 回合与行动
 同KARDS
 
+### 断后
+当你在当前时间线的存活单位数少于对手，或手牌中没有能在当前时间线打出的牌时，可以执行「断后」：
+- 每回合限一次，消耗 1 行动点；
+- 牺牲当前时间线的一个友方单位（正常触发亡计）；
+- 选择另一条时间线并切换过去。
+
+这是留给劣势方的紧急逃生手段，不会替代「穿梭」牌；更强的牌仍然提供更灵活、更有收益的换线方式。
+
 ### 时间线系统
 **整个对局有三条时间线，分别为：1990前，1991-2050，2050后**
 每条时间线有一个对应战场，共三个战场
@@ -125,40 +133,45 @@ python tools/export_card_info.py --check
 - 可以在不改文件的情况下用环境变量覆盖：PowerShell `$env:WOC_DEBUG='1'`，cmd `set WOC_DEBUG=1`；
 - 三个打包脚本会在 `dist` 中写入 `{"debug": false}` 的 `Constants.json`，并把 `bot_params.json` 放在 exe 同目录。正式发布后想开彩蛋，把 exe 旁边 `Constants.json` 改成 `true` 再启动即可。
 
-### 人机参数与进化训练
+### 人机参数与 (μ+λ) 进化训练
 
 人机的启发式权重保存在 `server/bot_params.json`（打包后优先读取 exe 同目录的 `bot_params.json`），可以在不重新打包的情况下直接调整。
 
 ```powershell
-# 后台无渲染训练：默认用正式规则（WOC_DEBUG=0），自动保存最优参数
-python train_bot.py --generations 15 --population 24 --games 12 --workers 8
+# 默认 μ=24、λ=24（λ 默认等于 μ）；每代评估 μ+λ 个个体
+python train_bot.py --generations 15 --population 24 --offspring 24 --games 12
 
-# 继续训练 / 指定输出、初始参数、对手参数
-python train_bot.py --generations 30 --population 32 --games 16 --workers 8 --seed 42
+# 也可以用 --mu/--lambda 别名，并限制同时运行的进程数
+python train_bot.py --generations 30 --mu 16 --lambda 16 --games 12 --workers 8 --seed 42
 python train_bot.py --out server/bot_params.json --baseline server/bot_params.json --init server/bot_params.json
 
 # 想在 DEBUG 规则（彩蛋牌、12 行动点槽）下训练
-python train_bot.py --debug --generations 10 --population 16 --games 8
+python train_bot.py --debug --generations 10 --population 16 --offspring 16 --games 8
 ```
 
 - 对局完全在内存中进行，不走 WebSocket、不做状态序列化、不渲染前端；
+- 这是 (μ+λ) 进化策略：每代重新读取 `server/bot_params.json` 中上一代保存的冠军作为对手；μ 个父代通过随机复制 + 高斯变异产生 λ 个子代；父代和子代共 μ+λ 个都跟这个对手打；按适应度排序后，取前 μ 个作为下一代父代，训练不做交叉或锦标赛选择；
+- 本代第一名立即写回 `server/bot_params.json`，下一代再以它为对手（第一代对手默认是现有参数/内置默认值）；
+- 每代所有 μ+λ 个个体一次性提交给并行池评估。默认 `--workers` 等于 μ+λ；底层使用进程池而不是线程，因为对局是纯 Python CPU 密集型，线程会受 GIL 限制，并且当前游戏引擎使用进程级全局随机数和牌池状态；
 - 人机在选择穿梭目标时会考虑目标时间线的可打手牌、双方兵力和场面价值，以及少量可进化偏好，避免永远忽略某条时间线；
-- 因为对局是 CPU 密集型，Python 线程会受 GIL 限制，所以这里用进程池（`ProcessPoolExecutor`）并行，`--workers` 控制进程数；
-- 训练按 `win_rate + 0.1 * 平均总部血量差` 作为适应度，左右手轮流对局；每代结束会用一组新的验证局重新比较候选，再写入 `server/bot_params.json`；
+- 人机的「断后」决策和亡计价值也纳入了参数训练：训练会进化 `rearguard_bias`、`rearguard_target_weight`、`rearguard_sacrifice_weight`、`rearguard_no_playable_bonus`、`rearguard_deathrattle_weight`，以及 `deathrattle_bias`、`deathrattle_draw_weight`、`deathrattle_ap_weight`；不再用固定阈值决定是否在卡手时逃生；
+- 旧的 `server/bot_params.json` 缺少这些新基因时会先用默认值补齐；下一次训练会把它们一起进化并写回参数文件；
+- 每个个体和对手打时左右手互换，按 `win_rate + 0.1 * 平均总部血量差` 计算适应度；
+- 训练最后再用一组新的验证局，在最后一代对手和最后一代前几名中确认最终写入的参数；
 - 服务器每个 AI 回合开始时都会重新读取参数文件，训练写入采用临时文件替换，因此后台训练无需重启服务器即可让 AI 用上新参数；
 - 按 `Ctrl+C` 会中断训练并保存当前已得到的最优参数。
 
 Windows 下让训练在后台跑、日志写入文件：
 
 ```powershell
-Start-Process python -ArgumentList "train_bot.py --generations 20 --population 32 --games 16 --workers 8" `
+Start-Process python -ArgumentList "train_bot.py --generations 20 --population 16 --offspring 16 --games 12" `
     -WorkingDirectory (Get-Location) -RedirectStandardOutput bot_train.log -RedirectStandardError bot_train.err
 ```
 
 或 cmd：
 
 ```bat
-start /B python train_bot.py --generations 20 --population 32 --games 16 --workers 8 > bot_train.log 2>&1
+start /B python train_bot.py --generations 20 --population 16 --offspring 16 --games 12 > bot_train.log 2>&1
 ```
 
 平衡性统计工具（同样无头运行）：
@@ -181,6 +194,13 @@ python tools/balance_report.py --games 400 --workers 8 --json-out balance.json
 - 古筝行动：费用 6 → 4；
 - 近卫第13步兵师：费用 5 → 6；
 - 第120穿梭特遣队：费用 2 → 3。
+
+本次新增的亡计单位：
+
+- 断后通信兵：1 费 1/1，行动花费 1，A/B；亡计：抽 1 张牌；
+- 时序工兵：2 费 2/2，行动花费 1，B/C；亡计：获得 1 个行动点。
+
+这两张牌是给「断后」准备的牺牲素材：通信兵被牺牲后补一张牌，工兵在己方回合被断后时正好返还行动点。工兵如果在对方回合阵亡，获得的行动点通常会在己方下个回合开始时被重置，因此不会变成通用的跳费手段。两张新卡目前的插画是临时改绘占位，正式图可直接覆盖 `assets/cards/75.webp` 和 `assets/cards/76.webp`。
 
 人机自对弈的卡牌胜率会随 AI 策略和整体环境变化，后续可以用上面的统计工具继续迭代，而不是只看单次结果改数值。
 
